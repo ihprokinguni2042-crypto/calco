@@ -1,4 +1,4 @@
-import { useRef } from 'preact/hooks';
+import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 
 interface Props {
   label: string;
@@ -20,11 +20,25 @@ const at = (deg: number, r: number) => {
 
 /** A knob from a recall sheet: printed in ink, with the traced position marked in pen. */
 export function Knob({ label, value, min, max, step, mark, format, onChange }: Props) {
+  const [editing, setEditing] = useState(false);
+  const slider = useRef<SVGSVGElement>(null);
+  const editor = useRef<HTMLInputElement>(null);
+  useLayoutEffect(() => {
+    if (editing) {
+      editor.current?.focus();
+      editor.current?.select();
+    }
+  }, [editing]);
   const drag = useRef<{ y: number; x: number; v: number } | null>(null);
   const angle = (v: number) => ((v - min) / (max - min) - 0.5) * SWEEP;
   const set = (v: number) => onChange(Math.round(Math.min(max, Math.max(min, v)) / step) * step);
   const big = (max - min) / 10;
   const key = (e: KeyboardEvent) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      setEditing(true);
+      return;
+    }
     const to: Record<string, number> = { ArrowUp: value + step, ArrowRight: value + step, ArrowDown: value - step, ArrowLeft: value - step, PageUp: value + big, PageDown: value - big, Home: min, End: max };
     if (mark !== null && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) to[RESET_KEY] = mark;
     if (!(e.key in to)) return;
@@ -40,6 +54,7 @@ export function Knob({ label, value, min, max, step, mark, format, onChange }: P
     <div class="knob">
       <svg
         viewBox="-4 -4 108 104"
+        ref={slider}
         role="slider"
         tabindex={0}
         aria-label={label}
@@ -73,7 +88,32 @@ export function Knob({ label, value, min, max, step, mark, format, onChange }: P
         {m !== null && <line x1={mx1} y1={my1} x2={mx2} y2={my2} class="pen" stroke-width="5.5" stroke-linecap="round" />}
       </svg>
       <span class="knob-label">{label}</span>
-      <span class="knob-value">{format(value)}</span>
+      {editing ? (
+        <input
+          class="knob-value"
+          aria-label={label}
+          inputMode={min < 0 ? 'text' : 'decimal'}
+          style={{ width: '5em', font: 'inherit', textAlign: 'center' }}
+          defaultValue={String(Math.round(value / step) * step)}
+          ref={editor}
+          onKeyDown={(e) => {
+            if (e.isComposing || (e.key !== 'Enter' && e.key !== 'Escape')) return;
+            e.preventDefault();
+            if (e.key === 'Escape') e.currentTarget.value = '';
+            slider.current?.focus();
+          }}
+          onBlur={(e) => {
+            const text = e.currentTarget.value.trim().replace(',', '.');
+            const v = Number(text);
+            if (/^[+-]?(?:\d+\.?\d*|\.\d+)$/.test(text) && Number.isFinite(v)) set(v);
+            setEditing(false);
+          }}
+        />
+      ) : (
+        <button type="button" class="knob-value" style={{ border: 0, padding: 0, font: 'inherit' }} onClick={() => setEditing(true)}>
+          {format(value)}
+        </button>
+      )}
       <span class="knob-pen" aria-hidden="true">{mark === null ? '' : format(mark).replace(/ ?(%|ms)$/, '')}</span>
     </div>
   );
