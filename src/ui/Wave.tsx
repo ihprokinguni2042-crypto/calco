@@ -1,4 +1,5 @@
-import { useEffect, useRef } from 'preact/hooks';
+import { useEffect, useMemo, useRef } from 'preact/hooks';
+import { summarizePeaks } from '../dsp/wave-peaks';
 
 interface Props {
   audio: Float32Array;
@@ -10,6 +11,7 @@ interface Props {
 
 /** A waveform in ink. */
 export function Wave({ audio, color, position, label }: Props) {
+  const summary = useMemo(() => summarizePeaks(audio), [audio]);
   const canvas = useRef<HTMLCanvasElement>(null);
   const head = useRef<HTMLDivElement>(null);
 
@@ -20,18 +22,10 @@ export function Wave({ audio, color, position, label }: Props) {
       const w = (el.width = Math.round(el.clientWidth * dpr));
       const h = (el.height = Math.round(el.clientHeight * dpr));
       const g = el.getContext('2d')!;
-      const step = audio.length / w;
-      const peaks = new Float32Array(w);
-      let max = 1e-6;
-      for (let x = 0; x < w; x++) {
-        const end = Math.min(audio.length, Math.ceil((x + 1) * step));
-        const jump = Math.max(1, Math.floor(step / 200));
-        for (let i = Math.floor(x * step); i < end; i += jump) peaks[x] = Math.max(peaks[x], Math.abs(audio[i]));
-        max = Math.max(max, peaks[x]);
-      }
+      const peaks = summary.columns(w);
       g.fillStyle = color;
       for (let x = 0; x < w; x++) {
-        const y = Math.max(dpr, (peaks[x] / max) * h);
+        const y = Math.max(dpr, (peaks[x] / summary.max) * h);
         g.fillRect(x, (h - y) / 2, 1, y);
       }
     };
@@ -55,7 +49,7 @@ export function Wave({ audio, color, position, label }: Props) {
       o.disconnect();
       resolution.removeEventListener('change', onChange);
     };
-  }, [audio, color]);
+  }, [summary, color]);
 
   useEffect(() => {
     if (!position) return;
